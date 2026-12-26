@@ -1,14 +1,19 @@
-/* Theme tokens as CSS custom properties, switched via [data-theme] on <html>. */
+/* Theme tokens, switched via [data-theme] on <html>. */
 
 :root {
   --editor-font: 'JetBrains Mono', ui-monospace, monospace;
   --preview-font: 'Inter', system-ui, sans-serif;
+  --text-scale: 1;
   --radius: 10px;
   --toolbar-height: 52px;
-  --statusbar-height: 26px;
+  --tabbar-height: 36px;
+  --statusbar-height: 28px;
 }
 
-html[data-theme='light'] {
+/* The PDF is always light, whatever the theme on screen. */
+html[data-theme='light'],
+html.exporting {
+  color-scheme: light;
   --bg: #f4f5f7;
   --bg-elevated: #ffffff;
   --bg-glass: rgba(255, 255, 255, 0.65);
@@ -19,12 +24,32 @@ html[data-theme='light'] {
   --text: #1f2328;
   --text-muted: #59636e;
   --accent: #4c6ef5;
+  --accent-text: #3b5bdb;
+  --on-accent: #ffffff;
   --accent-soft: rgba(76, 110, 245, 0.12);
+  --active-line: rgba(76, 110, 245, 0.06);
+  --selection: rgba(76, 110, 245, 0.24);
+  --search-match: rgba(255, 200, 0, 0.35);
+  --search-current: rgba(255, 140, 0, 0.55);
   --code-bg: #f0f1f4;
-  --shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  --syn-heading: #1f2328;
+  --syn-link: #3b5bdb;
+  --syn-mark: #8a93a0;
+  --syn-comment: #667180;
+  --syn-keyword: #a626a4;
+  --syn-string: #2f7d32;
+  --syn-number: #a45a00;
+  --syn-name: #2f5fd0;
+  --note: #2f6fde;
+  --tip: #1a7f4b;
+  --important: #8250df;
+  --warning: #9a6700;
+  --caution: #cf222e;
 }
 
-html[data-theme='dark'] {
+html[data-theme='dark']:not(.exporting) {
+  color-scheme: dark;
   --bg: #16171f;
   --bg-elevated: #1f2230;
   --bg-glass: rgba(31, 34, 48, 0.6);
@@ -33,9 +58,28 @@ html[data-theme='dark'] {
   --border: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.16);
   --text: #c8d0e0;
-  --text-muted: #828aa0;
+  --text-muted: #8b94ab;
   --accent: #7aa2f7;
+  --accent-text: #7aa2f7;
+  --on-accent: #16171f;
   --accent-soft: rgba(122, 162, 247, 0.16);
+  --active-line: rgba(122, 162, 247, 0.07);
+  --selection: rgba(122, 162, 247, 0.3);
+  --search-match: rgba(224, 175, 104, 0.3);
+  --search-current: rgba(255, 158, 100, 0.55);
   --code-bg: #24283b;
-  --shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --syn-heading: #e3e8f4;
+  --syn-link: #7aa2f7;
+  --syn-mark: #737c98;
+  --syn-comment: #858eab;
+  --syn-keyword: #bb9af7;
+  --syn-string: #9ece6a;
+  --syn-number: #ff9e64;
+  --syn-name: #7dcfff;
+  --note: #7aa2f7;
+  --tip: #73c991;
+  --important: #bb9af7;
+  --warning: #e0af68;
+  --caution: #f7768e;
 }

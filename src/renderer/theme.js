@@ -1,6 +1,8 @@
 const THEME_KEY = 'md:theme-override' // 'light' | 'dark' | null (follow OS)
 const EDITOR_FONT_KEY = 'md:editor-font'
 const PREVIEW_FONT_KEY = 'md:preview-font'
+const TEXT_SIZE_KEY = 'md:text-size'
+const TEXT_SIZES = [80, 90, 100, 110, 125, 140, 160, 180]
 
 export const EDITOR_FONTS = [
   { label: 'JetBrains Mono', value: "'JetBrains Mono', ui-monospace, monospace" },
@@ -14,7 +16,7 @@ export const PREVIEW_FONTS = [
   { label: 'System UI', value: 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif' }
 ]
 
-export function createTheme({ onThemeChange } = {}) {
+export function createTheme({ api, onTextChange } = {}) {
   const root = document.documentElement
   let override = localStorage.getItem(THEME_KEY) // null = follow OS
   let osDark = false
@@ -28,19 +30,18 @@ export function createTheme({ onThemeChange } = {}) {
   function apply() {
     const dark = effectiveDark()
     root.dataset.theme = dark ? 'dark' : 'light'
-    const toggle = document.getElementById('theme-toggle')
-    if (toggle) toggle.innerHTML = dark ? '&#9728;' : '&#9790;' // sun / moon
-    if (onThemeChange) onThemeChange(dark)
+    api.setTheme(dark) // the window's own background follows, so resizing never flashes white
   }
 
   async function init() {
-    osDark = await window.api.getOSTheme()
-    window.api.onOSThemeChange((isDark) => {
+    osDark = await api.getOSTheme()
+    api.onOSThemeChange((isDark) => {
       osDark = isDark
       apply() // only changes appearance when following the OS
     })
     apply()
     initFonts()
+    initTextSize()
   }
 
   function toggle() {
@@ -53,6 +54,7 @@ export function createTheme({ onThemeChange } = {}) {
   // ---- Fonts ----
   function applyFont(varName, value) {
     root.style.setProperty(varName, value)
+    onTextChange?.()
   }
 
   function initFonts() {
@@ -66,8 +68,11 @@ export function createTheme({ onThemeChange } = {}) {
     const savedPreview = localStorage.getItem(PREVIEW_FONT_KEY) || PREVIEW_FONTS[0].value
     editorSel.value = savedEditor
     previewSel.value = savedPreview
-    applyFont('--editor-font', savedEditor)
-    applyFont('--preview-font', savedPreview)
+    // A saved font that is no longer offered falls back to the first one.
+    if (!editorSel.value) editorSel.selectedIndex = 0
+    if (!previewSel.value) previewSel.selectedIndex = 0
+    applyFont('--editor-font', editorSel.value)
+    applyFont('--preview-font', previewSel.value)
 
     editorSel.addEventListener('change', () => {
       applyFont('--editor-font', editorSel.value)
@@ -77,6 +82,27 @@ export function createTheme({ onThemeChange } = {}) {
       applyFont('--preview-font', previewSel.value)
       localStorage.setItem(PREVIEW_FONT_KEY, previewSel.value)
     })
+  }
+
+  // ---- Text size (both panes) ----
+  function initTextSize() {
+    const label = document.getElementById('text-size')
+    let size = Number(localStorage.getItem(TEXT_SIZE_KEY))
+    if (!TEXT_SIZES.includes(size)) size = 100
+    const set = (value) => {
+      size = value
+      localStorage.setItem(TEXT_SIZE_KEY, String(size))
+      label.textContent = `${size}%`
+      applyFont('--text-scale', String(size / 100))
+    }
+    const step = (delta) => {
+      const i = TEXT_SIZES.indexOf(size) + delta
+      if (TEXT_SIZES[i]) set(TEXT_SIZES[i])
+    }
+    document.getElementById('text-smaller').addEventListener('click', () => step(-1))
+    document.getElementById('text-larger').addEventListener('click', () => step(1))
+    label.addEventListener('click', () => set(100))
+    set(size)
   }
 
   function fillSelect(select, fonts) {

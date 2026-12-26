@@ -1,329 +1,245 @@
-// Bundled fonts (curated set) + base styles
+// Bundled fonts + styles
 import '@fontsource/inter/400.css'
 import '@fontsource/inter/600.css'
 import '@fontsource/inter/700.css'
 import '@fontsource/jetbrains-mono/400.css'
+import '@fontsource/jetbrains-mono/700.css'
 import './styles/themes.css'
 import './styles/main.css'
 import './styles/editor.css'
 
+import { createDocuments } from './documents.js'
 import { createEditor } from './editor.js'
-import { createPreview } from './preview.js'
 import { createLayout } from './layout.js'
+import { createPreview } from './preview.js'
+import { createSync } from './sync.js'
+import { createTabs } from './tabs.js'
+import { toggleTaskChange } from './tasks.js'
 import { createTheme } from './theme.js'
+import { createToast } from './toast.js'
 import { initToolbar } from './toolbar.js'
 import { createZoom } from './zoom.js'
 
-const WELCOME = `# Welcome to Markdown Editor
+const { api } = window
+const $ = (id) => document.getElementById(id)
+const toast = createToast($('toasts'))
 
-A distraction-free editor with **live preview**.
+// ---- Preview: follows the editor with a short delay that grows for heavy documents ----
+let renderTimer = null
+let renderCost = 0
 
-## Getting started
+const previewVisible = () => layout.getMode() !== 'focus'
 
-- Type on the **left**, see it rendered on the **right**
-- Use the toolbar or shortcuts: **Ctrl+B**, *Ctrl+I*, Ctrl+K for links
-- Switch layouts: **Split**, **Editor**, **Preview** (Ctrl+1 / 2 / 3)
-- Toggle light/dark with the moon button (Ctrl+Shift+T)
-
-> Open a file with **Ctrl+O**, save with **Ctrl+S**.
-
-\`\`\`js
-console.log('Happy writing!')
-\`\`\`
-`
-
-// ---- Document state ----
-const state = {
-  filePath: null,
-  dirty: false,
-  // The content baseline that "dirty" is measured against.
-  savedContent: WELCOME
+function renderPreview() {
+  clearTimeout(renderTimer)
+  renderTimer = null
+  const doc = documents.active
+  if (!doc || !previewVisible()) return
+  const started = performance.now()
+  preview.show(doc.id, doc.path, doc.state.doc.toString())
+  renderCost = performance.now() - started
 }
 
-const fileNameEl = document.getElementById('status-filename')
-const wordsEl = document.getElementById('status-words')
-const refreshBtn = document.getElementById('status-refresh')
-
-// Above this size (chars), live preview is paused while typing to avoid lag: the preview
-// then updates on save, on a layout switch, or via the "Update preview" status button.
-const LIVE_PREVIEW_LIMIT = 50000
-// True when the editor content has diverged from what the preview currently shows.
-let previewStale = false
-
-function baseName(p) {
-  return p ? p.split(/[\\/]/).pop() : 'Untitled'
+function schedulePreview() {
+  if (!previewVisible()) return
+  clearTimeout(renderTimer)
+  renderTimer = setTimeout(renderPreview, Math.min(500, Math.max(30, renderCost * 3)))
 }
 
-function updateTitleAndStatus() {
-  const name = baseName(state.filePath)
-  const mark = state.dirty ? '● ' : ''
-  document.title = `${mark}${name} — Markdown Editor`
-  fileNameEl.textContent = `${mark}${name}`
+// ---- Status bar ----
+let countTimer = null
+function countWords() {
+  countTimer = null
+  const { doc } = documents.active.state
+  let words = 0
+  for (const part of doc.iter()) words += part.match(/\S+/g)?.length ?? 0
+  $('status-words').textContent = `${words.toLocaleString('en')} ${words === 1 ? 'word' : 'words'}`
 }
+const scheduleCount = () => (countTimer ||= setTimeout(countWords, 300))
 
-function countWords(text) {
-  const words = text.trim().match(/\S+/g)
-  return words ? words.length : 0
-}
-
-function setDirty(dirty) {
-  if (state.dirty === dirty) return
-  state.dirty = dirty
-  window.api.setDirty(dirty)
-  updateTitleAndStatus()
-}
-
-// The preview only matters (and only renders) when its pane is on screen.
-function previewVisible() {
-  const mode = layout.getMode()
-  return mode === 'split' || mode === 'preview'
-}
-
-// Reflect whether the preview is out of date with the editor; surfaces the refresh button.
-function markStale(stale) {
-  previewStale = stale
-  refreshBtn.hidden = !stale
-}
-
-// Force the preview to match the editor right now and clear the stale flag.
-function refreshPreview() {
-  preview.renderNow(editor.getContent())
-  markStale(false)
-}
-
-// ---- Build UI ----
-const editorMount = document.getElementById('editor')
-const previewMount = document.getElementById('preview')
-
-const preview = createPreview(previewMount)
-
-const theme = createTheme({
-  onThemeChange: (dark) => editor && editor.setTheme(dark)
+// ---- Build the interface ----
+const editor = createEditor({
+  parent: $('editor'),
+  onChange: (state) => {
+    documents.edited(state)
+    schedulePreview()
+    scheduleCount()
+  }
 })
 
-const editor = createEditor({
-  parent: editorMount,
-  initialDoc: WELCOME,
-  onChange: (content) => {
-    // Always cheap: keep the word count and dirty state current.
-    wordsEl.textContent = `${countWords(content)} words`
-    setDirty(content !== state.savedContent)
-    // Live-render only when the preview is visible and the file is small enough that
-    // re-parsing on every keystroke stays smooth. Otherwise pause and mark it stale —
-    // this also skips all preview work in Focus mode, where the pane is hidden.
-    if (previewVisible() && content.length <= LIVE_PREVIEW_LIMIT) {
-      preview.render(content)
-      markStale(false)
+const preview = createPreview($('preview'), {
+  onRendered: () => sync.refresh(),
+  onToggleTask({ text, block, index, count }) {
+    const { doc } = editor.view.state
+    // The preview may be a moment behind the text; never edit from an outdated position.
+    const change = doc.toString() === text && toggleTaskChange(text, block, index, count)
+    if (change) {
+      editor.view.dispatch({ changes: change, userEvent: 'input.task' })
+      renderPreview()
     } else {
-      markStale(previewVisible())
+      renderPreview()
+      toast('This checkbox could not be matched to the text. Change it in the editor.', 'warning')
+    }
+  },
+  onLink: async (href) => {
+    if (/^(?:https?|mailto):/i.test(href)) return api.openExternal(href)
+    const { path } = documents.active
+    if (/^[a-z][\w+.-]*:/i.test(href)) return toast('This kind of link cannot be opened.', 'warning')
+    if (!path) return toast('Save this document first to follow links to other files.', 'warning')
+    let target = href.replace(/[?#].*$/, '')
+    try {
+      target = decodeURIComponent(target)
+    } catch {
+      // Not an encoded address: use it as written.
+    }
+    const { error } = await api.openLink(path, target)
+    if (error) toast(error, 'warning')
+  },
+  onCopy: async (text, button) => {
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      return toast('The code could not be copied.', 'error')
+    }
+    button.classList.add('done')
+    setTimeout(() => button.classList.remove('done'), 1200)
+  }
+})
+
+const layout = createLayout($('app'), {
+  onChange: () => {
+    sync.settle()
+    renderPreview()
+  }
+})
+
+const sync = createSync({
+  editor,
+  preview,
+  editorPane: $('editor-pane'),
+  previewPane: $('preview-pane'),
+  isSplit: () => layout.getMode() === 'split'
+})
+
+const theme = createTheme({ api, onTextChange: () => sync.settle() })
+const tabs = createTabs({ api, getDocuments: () => documents })
+
+let shown = null
+const documents = createDocuments({
+  api, editor, sync, preview, toast,
+  onUpdate() {
+    const doc = documents?.active
+    if (!doc) return
+    tabs.render()
+    const name = documents.nameOf(doc)
+    document.title = `${documents.isDirty(doc) ? '● ' : ''}${name} — Markdown Editor`
+    $('status-filename').textContent = doc.path || name
+    $('banner').hidden = !doc.warning
+    $('banner-text').textContent =
+      doc.warning === 'deleted'
+        ? 'This file was deleted or moved. Save to create it again.'
+        : 'This file was changed by another program, and you have unsaved changes.'
+    $('banner-reload').hidden = doc.warning === 'deleted'
+    // The document or its folder changed: draw it, and count its words.
+    const key = `${doc.id} ${doc.path}`
+    if (key !== shown) {
+      shown = key
+      renderPreview()
+      countWords()
     }
   }
 })
-
-const layout = createLayout(document.getElementById('app'), {
-  onChange: (mode) => {
-    // Re-render immediately so the preview is fresh (and not stale) when revealed.
-    if (mode === 'split' || mode === 'preview') refreshPreview()
-  }
-})
-
-const zoom = createZoom()
-zoom.init()
-
+createZoom().init()
 initToolbar({ editor, layout, theme })
 
-// ---- Manual scroll sync (Overleaf-style pill on the divider) ----
-const previewScroll = document.getElementById('preview-pane')
-
-// → Scroll the preview to the position matching the editor's top visible line.
-function syncPreviewToEditor() {
-  const total = editor.lineCount()
-  const ratio = total > 1 ? (editor.getFirstVisibleLine() - 1) / (total - 1) : 0
-  const max = previewScroll.scrollHeight - previewScroll.clientHeight
-  previewScroll.scrollTo({ top: ratio * max, behavior: 'smooth' })
+// ---- Scroll sync controls ----
+$('sync-to-preview').addEventListener('click', sync.toPreview)
+$('sync-to-editor').addEventListener('click', sync.toEditor)
+function showAuto() {
+  $('app').classList.toggle('auto-sync', sync.auto)
+  $('status-sync').setAttribute('aria-pressed', String(sync.auto))
+  $('status-sync').textContent = `Scroll sync: ${sync.auto ? 'on' : 'off'}`
 }
+$('status-sync').addEventListener('click', () => {
+  sync.setAuto(!sync.auto)
+  showAuto()
+})
+showAuto()
 
-// ← Scroll the editor to the line matching the preview's current top.
-function syncEditorToPreview() {
-  const max = previewScroll.scrollHeight - previewScroll.clientHeight
-  const ratio = max > 0 ? previewScroll.scrollTop / max : 0
-  const total = editor.lineCount()
-  editor.scrollToLine(ratio * (total - 1) + 1)
-}
-
-document.getElementById('sync-to-preview').addEventListener('click', syncPreviewToEditor)
-document.getElementById('sync-to-editor').addEventListener('click', syncEditorToPreview)
-
-// "Update preview" button (visible only when a large file has paused live rendering).
-refreshBtn.addEventListener('click', refreshPreview)
-
-// Export the saved preview to a PDF next to the source .md file.
-document.getElementById('export-pdf').addEventListener('click', exportPdf)
-
-// ---- File operations ----
-function confirmDiscardIfDirty() {
-  if (!state.dirty) return true
-  return window.confirm('You have unsaved changes. Discard them?')
-}
-
-// ---- Loading overlay (so big files don't look frozen on the welcome page) ----
-const loadingOverlay = document.getElementById('loading-overlay')
-const loadingLabel = document.getElementById('loading-label')
-const loadingCard = loadingOverlay.querySelector('.loading-card')
-
-function showLoading(label, { success = false } = {}) {
-  loadingLabel.textContent = label
-  loadingCard.classList.toggle('success', success)
-  loadingOverlay.hidden = false
-}
-function hideLoading() {
-  loadingOverlay.hidden = true
-  loadingCard.classList.remove('success')
-}
-// Resolve after the browser has painted, so the overlay is visible before the
-// synchronous (blocking) editor + preview render kicks in.
-function afterPaint() {
-  return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-}
-
-// Files past this size make the synchronous render perceptible — show the overlay.
-const HEAVY_THRESHOLD = 20000
-
-async function loadContent(content, path) {
-  const heavy = content.length > HEAVY_THRESHOLD
-  const needsMath = !preview.mathReady && content.includes('$')
-  if (heavy) {
-    showLoading(path ? `Opening ${baseName(path)}…` : 'Loading…')
-    await afterPaint()
-    // Make sure math is ready before the (blocking) render, so formulas are
-    // correct on the first pass instead of flickering in afterwards.
-    if (needsMath) await preview.loadMath()
-  }
-  editor.setContent(content)
-  state.filePath = path
-  state.savedContent = content
-  preview.renderNow(content)
-  markStale(false)
-  wordsEl.textContent = `${countWords(content)} words`
-  setDirty(false)
-  updateTitleAndStatus()
-  if (heavy) hideLoading()
-  // Small file with math: load it in the background; the preview re-renders itself
-  // once KaTeX is ready (brief, no blocking).
-  if (!heavy && needsMath) preview.loadMath()
-  editor.focus()
-}
-
-function newFile() {
-  if (!confirmDiscardIfDirty()) return
-  loadContent('', null)
-}
-
-async function openFile() {
-  if (!confirmDiscardIfDirty()) return
-  const result = await window.api.openFile()
-  if (result) loadContent(result.content, result.path)
-}
-
-async function saveFile() {
-  let path = state.filePath
-  if (!path) {
-    path = await window.api.chooseSavePath()
-    if (!path) return
-  }
-  const content = editor.getContent()
-  await window.api.saveFile(path, content)
-  state.filePath = path
-  state.savedContent = content
-  setDirty(false)
-  updateTitleAndStatus()
-  // Saving is the user's cue to bring a paused (large-file) preview up to date.
-  if (previewStale) refreshPreview()
-}
-
-async function saveFileAs() {
-  const path = await window.api.chooseSavePath()
-  if (!path) return
-  const content = editor.getContent()
-  await window.api.saveFile(path, content)
-  state.filePath = path
-  state.savedContent = content
-  setDirty(false)
-  updateTitleAndStatus()
-  if (previewStale) refreshPreview()
+// ---- Files dropped on the window ----
+const hasFiles = (event) => event.dataTransfer?.types.includes('Files')
+for (const type of ['dragover', 'drop']) {
+  // Capture phase: the editor would otherwise insert the file's text at the cursor.
+  window.addEventListener(type, (event) => {
+    if (!hasFiles(event)) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (type === 'dragover') event.dataTransfer.dropEffect = 'copy'
+    else api.openDropped(event.dataTransfer.files)
+  }, true)
 }
 
 // ---- Export to PDF ----
-// Derive the PDF path from the .md path: same folder, same name, .pdf extension.
-function pdfPathFor(mdPath) {
-  return `${mdPath.replace(/\.[^./\\]+$/, '')}.pdf`
-}
-
+let exporting = false
 async function exportPdf() {
-  if (!state.filePath) {
-    window.alert('Save the file first — the PDF is written next to the .md file.')
-    return
-  }
-  const outPath = pdfPathFor(state.filePath)
-  // The overlay covers the preview while we swap in the saved content and print, so the
-  // on-screen view never visibly flickers (the overlay is hidden in the PDF via print CSS).
-  showLoading('Exporting PDF…')
-  await afterPaint()
-
-  // Export the *saved* version of the document, not any unsaved edits.
-  if (state.savedContent.includes('$') && !preview.mathReady) await preview.loadMath()
-  const restore = previewMount.innerHTML
-  preview.renderNow(state.savedContent)
-  // Apply the export styling (light palette, full-width preview, white page, chrome hidden)
-  // to the live DOM so printToPDF captures it — the overlay hides this reflow on screen.
-  document.documentElement.classList.add('exporting')
-  await afterPaint() // let the saved render (incl. KaTeX) + export layout settle before capturing
-
-  const res = await window.api.exportPdf(outPath)
-
-  document.documentElement.classList.remove('exporting')
-  previewMount.innerHTML = restore // put the exact prior preview back
-  if (res && res.ok) {
-    showLoading(`✓ Saved ${baseName(outPath)}`, { success: true })
-    setTimeout(hideLoading, 1100)
-  } else {
-    hideLoading()
-    window.alert(`PDF export failed${res && res.error ? `:\n${res.error}` : '.'}`)
+  const doc = documents.active
+  if (!doc.path) return toast('Save the file first. The PDF is written next to it.', 'warning')
+  if (exporting) return
+  exporting = true
+  $('loading-overlay').hidden = false
+  const root = $('print-root')
+  try {
+    // The saved version is exported, not unsaved edits.
+    await preview.renderInto(root, doc.path, doc.saved.toString())
+    document.documentElement.classList.add('exporting')
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    const result = await api.exportPdf(doc.path)
+    if (result.error) toast(`PDF export failed. ${result.error}`, 'error')
+    else toast(`Saved ${result.path}${documents.isDirty(doc) ? ' (without your unsaved changes)' : ''}`)
+  } catch (err) {
+    toast(`PDF export failed. ${err.message}`, 'error')
+  } finally {
+    document.documentElement.classList.remove('exporting')
+    root.replaceChildren()
+    $('loading-overlay').hidden = true
+    exporting = false
+    sync.settle()
   }
 }
+$('export-pdf').addEventListener('click', exportPdf)
+$('open-search').addEventListener('click', openSearch)
+function openSearch() {
+  if (layout.getMode() === 'preview') layout.setMode('split')
+  editor.openSearch()
+}
 
-// ---- Native menu wiring ----
-window.api.onMenu('new', newFile)
-window.api.onMenu('open', openFile)
-window.api.onMenu('save', saveFile)
-window.api.onMenu('save-as', saveFileAs)
-window.api.onMenu('mode', (mode) => layout.setMode(mode))
-window.api.onMenu('toggle-theme', () => theme.toggle())
-window.api.onMenu('zoom', (dir) => {
-  if (dir === 'in') zoom.zoomIn()
-  else if (dir === 'out') zoom.zoomOut()
-  else zoom.reset()
+// ---- Banner: the file changed on disk ----
+$('banner-reload').addEventListener('click', () => documents.reload({ ask: false }))
+$('banner-dismiss').addEventListener('click', () => documents.dismissWarning())
+
+// ---- Menu and system events ----
+api.onMenu('new', () => documents.create())
+api.onMenu('open', () => api.openDialog())
+api.onMenu('save', () => documents.save())
+api.onMenu('save-as', () => documents.saveAs())
+api.onMenu('reload-file', () => documents.reload())
+api.onMenu('export-pdf', exportPdf)
+api.onMenu('close-tab', () => documents.close(documents.active))
+api.onMenu('next-tab', (delta) => documents.step(delta))
+api.onMenu('find', openSearch)
+api.onMenu('mode', (mode) => layout.setMode(mode))
+api.onMenu('toggle-theme', () => theme.toggle())
+api.onFileOpened((file) => documents.open(file))
+api.onFileChanged(({ path, stamp }) => documents.changedOnDisk(path, stamp))
+api.onSaveAllAndClose(async () => {
+  if (await documents.saveAll()) api.closeWindow()
 })
 
-// File opened from the OS (default .md handler / command line)
-window.api.onOpenFile(({ path, content }) => {
-  if (!confirmDiscardIfDirty()) return
-  loadContent(content, path)
-})
-
-// ---- Init ----
+// ---- Start ----
 async function start() {
   await theme.init()
   layout.init()
-  preview.renderNow(WELCOME)
-  wordsEl.textContent = `${countWords(WELCOME)} words`
-  updateTitleAndStatus()
+  await documents.start(await api.ready())
   editor.focus()
-
-  // Warm up math rendering in the background once the app is interactive, so it's
-  // ready by the time a file with formulas is opened (without slowing cold start).
-  const whenIdle = window.requestIdleCallback || ((fn) => setTimeout(fn, 300))
-  whenIdle(() => preview.loadMath())
 }
-
 start()

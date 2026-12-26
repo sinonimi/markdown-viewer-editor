@@ -12,27 +12,57 @@ body {
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: var(--preview-font);
+  font-family: 'Inter', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
-#app {
-  display: grid;
-  grid-template-rows: var(--toolbar-height) 1fr var(--statusbar-height);
-  height: 100vh;
+button,
+select {
+  font-family: inherit;
 }
 
-/* ---------- Toolbar (glassmorphism) ---------- */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* min-width: 0 (here and on the panes) lets the app shrink with the window. Without it the
+   widest row, the toolbar, sets the width of everything and pushes the preview off screen. */
+#app {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100vh;
+  min-width: 0;
+}
+
+/* ---------- Toolbar ---------- */
 #toolbar {
+  flex: none;
+  height: var(--toolbar-height);
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 0 14px;
+  gap: 6px;
+  padding: 0 12px;
   background: var(--bg-glass);
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
   border-bottom: 1px solid var(--border);
-  z-index: 10;
+  position: relative;
+  z-index: 20;
 }
 
 .toolbar-spacer {
@@ -42,7 +72,7 @@ body {
 .toolbar-group {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   padding: 4px;
   border-radius: var(--radius);
   background: var(--accent-soft);
@@ -50,35 +80,44 @@ body {
 
 #settings-group {
   background: transparent;
-  gap: 8px;
+  gap: 10px;
 }
 
 .tb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
   min-width: 32px;
   height: 32px;
-  padding: 0 10px;
+  padding: 0 8px;
   border: none;
   border-radius: 7px;
   background: transparent;
   color: var(--text);
-  font-size: 14px;
-  font-family: var(--preview-font);
+  font-size: 13px;
   cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease;
-}
-
-.tb-btn.mono {
-  font-family: var(--editor-font);
-  font-size: 12px;
+  transition: background 0.12s ease;
 }
 
 .tb-btn:hover {
   background: var(--bg-elevated);
 }
 
+#toolbar > .tb-btn:hover,
+.group-toggle[aria-expanded='true'] {
+  background: var(--accent-soft);
+}
+
 .tb-btn.active {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
+}
+
+html[data-theme='light'] .icon-sun,
+html[data-theme='dark'] .icon-moon {
+  display: none;
 }
 
 .field {
@@ -86,36 +125,349 @@ body {
   align-items: center;
   gap: 6px;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .field select {
   height: 30px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
+  max-width: 156px;
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
   border-radius: 7px;
   background: var(--bg-elevated);
   color: var(--text);
   font-size: 13px;
-  font-family: var(--preview-font);
+  cursor: pointer;
+}
+
+.stepper {
+  display: flex;
+  height: 30px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+
+.stepper button {
+  min-width: 26px;
+  padding: 0 6px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.stepper button:hover {
+  background: var(--accent-soft);
+}
+
+.group-toggle {
+  display: none;
+}
+
+/* Narrow windows (or high zoom): first the settings fold into a menu, then the button labels
+   go, then the formatting buttons fold too. Everything stays reachable. */
+@media (max-width: 1180px) {
+  #settings-toggle {
+    display: inline-flex;
+  }
+  #settings-group {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 12px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 14px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow);
+  }
+  #settings-group.open {
+    display: flex;
+  }
+  #settings-group .field {
+    justify-content: space-between;
+    gap: 16px;
+  }
+}
+
+@media (max-width: 680px) {
+  #layout-group span {
+    display: none;
+  }
+}
+
+@media (max-width: 540px) {
+  #format-toggle {
+    display: inline-flex;
+  }
+  #format-group {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 12px;
+    max-width: calc(100vw - 24px);
+    flex-wrap: wrap;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow);
+  }
+  #format-group.open {
+    display: flex;
+  }
+  #format-group .tb-btn:hover {
+    background: var(--accent-soft);
+  }
+}
+
+@media (max-width: 340px) {
+  #toolbar {
+    gap: 0;
+    padding: 0 4px;
+  }
+  .tb-btn {
+    min-width: 28px;
+    padding: 0 4px;
+  }
+}
+
+/* ---------- Tabs ---------- */
+#tabbar {
+  flex: none;
+  height: var(--tabbar-height);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+
+#tab-list {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  max-width: 220px;
+  padding: 0 6px 0 12px;
+  border-right: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab[aria-selected='true'] {
+  background: var(--bg-editor);
+  color: var(--text);
+  box-shadow: inset 0 2px var(--accent);
+}
+
+.tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-dot {
+  display: none;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.tab.dirty .tab-dot {
+  display: block;
+}
+
+.tab-close,
+.tab-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tab-close {
+  width: 20px;
+  height: 20px;
+  opacity: 0;
+}
+
+.tab:hover .tab-close,
+.tab[aria-selected='true'] .tab-close {
+  opacity: 0.75;
+}
+
+.tab-btn {
+  width: 28px;
+  height: 28px;
+  color: var(--text-muted);
+}
+
+.tab-close:hover,
+.tab-btn:hover {
+  background: var(--accent-soft);
+  color: var(--text);
+  opacity: 1;
+}
+
+.tab-close svg {
+  width: 13px;
+  height: 13px;
+}
+
+#recent-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(360px, calc(100vw - 16px));
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+
+#recent-menu button {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+#recent-menu button:hover,
+#recent-menu button:focus-visible {
+  background: var(--accent-soft);
+}
+
+#recent-menu span,
+#recent-menu small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#recent-menu small {
+  color: var(--text-muted);
+}
+
+/* ---------- Banner: the file changed on disk ---------- */
+#banner {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  font-size: 13px;
+  background: color-mix(in srgb, var(--warning) 16%, var(--bg-elevated));
+  border-bottom: 1px solid var(--border);
+}
+
+#banner-text {
+  flex: 1 1 200px;
+}
+
+#banner button {
+  padding: 4px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: var(--text);
   cursor: pointer;
 }
 
 /* ---------- Panes ---------- */
 #panes {
+  flex: 1;
   display: grid;
-  grid-template-columns: 1fr 1px 1fr;
+  grid-template-columns: minmax(0, var(--left, 50fr)) 1px minmax(0, var(--right, 50fr));
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.pane {
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
+  background: var(--bg-editor);
+  /* Text grows gently with the pane's width: 15px in a default split window. */
+  container-type: inline-size;
+}
+
+.pane > * {
+  --pane-font-size: calc(clamp(13px, 10.4px + 0.85cqi, 19px) * var(--text-scale));
+}
+
+#preview-pane {
+  position: relative;
+  background: var(--bg-preview);
+  overflow-y: auto;
+  outline: none;
 }
 
 #divider {
   position: relative;
-  background: var(--border);
-  overflow: visible;
+  background: var(--border-strong);
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 5;
 }
 
-/* Overleaf-style scroll-sync pill straddling the top of the divider (split mode only). */
+/* A wider invisible area makes the 1px line easy to grab. */
+#divider::before {
+  content: '';
+  position: absolute;
+  inset: 0 -5px;
+}
+
+#divider:hover,
+#divider.dragging,
+#divider:focus-visible {
+  background: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* Manual sync arrows, for when automatic scroll sync is off. */
 .sync-pill {
   position: absolute;
   top: 12px;
@@ -128,22 +480,20 @@ body {
   border-radius: 16px;
   box-shadow: var(--shadow);
   overflow: hidden;
-  z-index: 15;
+}
+
+.auto-sync .sync-pill {
+  display: none;
 }
 
 .sync-pill button {
   width: 34px;
   height: 30px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   border: none;
   background: transparent;
   color: var(--text-muted);
   font-size: 15px;
-  line-height: 1;
   cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease;
 }
 
 .sync-pill button:first-child {
@@ -152,112 +502,117 @@ body {
 
 .sync-pill button:hover {
   background: var(--accent);
-  color: #fff;
-}
-
-.pane {
-  min-height: 0;
-  overflow: hidden;
-  background: var(--bg-editor);
-  /* Establish a size container so text can scale with the pane's width (cqi units). */
-  container-type: inline-size;
-}
-
-#preview-pane {
-  background: var(--bg-preview);
-  overflow-y: auto;
+  color: var(--on-accent);
 }
 
 /* ---------- Layout modes ---------- */
-#app[data-mode='focus'] #panes {
-  grid-template-columns: 1fr;
-}
-#app[data-mode='focus'] #divider,
-#app[data-mode='focus'] #preview-pane {
-  display: none;
+#app:not([data-mode='split']) #panes {
+  grid-template-columns: minmax(0, 1fr);
 }
 
-#app[data-mode='preview'] #panes {
-  grid-template-columns: 1fr;
-}
-#app[data-mode='preview'] #divider,
+#app:not([data-mode='split']) #divider,
+#app[data-mode='focus'] #preview-pane,
 #app[data-mode='preview'] #editor-pane {
   display: none;
 }
 
+/* With one pane, keep the editor's lines at a comfortable length. */
+#app[data-mode='focus'] .cm-line {
+  padding: 0 max(24px, calc(50cqi - 430px));
+}
+
 /* ---------- Status bar ---------- */
 #statusbar {
+  flex: none;
+  height: var(--statusbar-height);
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 16px;
+  gap: 10px;
+  padding: 0 12px;
   font-size: 12px;
   color: var(--text-muted);
   background: var(--bg-glass);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
   border-top: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+#status-filename {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .status-spacer {
   flex: 1;
 }
 
-.status-divider {
-  opacity: 0.4;
-}
-
-#status-zoom {
+#statusbar button {
+  flex: none;
   border: none;
   background: transparent;
-  color: var(--text-muted);
+  color: inherit;
   font: inherit;
   cursor: pointer;
   padding: 2px 7px;
   border-radius: 5px;
 }
 
-#status-zoom:hover {
+#statusbar button:hover {
   background: var(--accent-soft);
   color: var(--text);
 }
 
-/* Shown only when the preview is paused on a large file (see LIVE_PREVIEW_LIMIT). */
-#status-refresh {
-  border: none;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-  padding: 2px 9px;
-  border-radius: 5px;
-}
-
-#status-refresh:hover {
-  background: var(--accent);
-  color: #fff;
-}
-
-#status-refresh[hidden] {
+#app:not([data-mode='split']) #status-sync {
   display: none;
 }
 
-/* ---------- Loading overlay (shown while a large file parses/renders) ---------- */
+@media (max-width: 420px) {
+  #status-sync {
+    display: none;
+  }
+}
+
+/* ---------- Messages ---------- */
+#toasts {
+  position: fixed;
+  right: 16px;
+  bottom: calc(var(--statusbar-height) + 12px);
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: min(420px, calc(100vw - 32px));
+}
+
+.toast {
+  padding: 10px 14px;
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.toast-warning {
+  border-left-color: var(--warning);
+}
+
+.toast-error {
+  border-left-color: var(--caution);
+}
+
 #loading-overlay {
   position: fixed;
   inset: 0;
   z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--bg-glass);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-#loading-overlay[hidden] {
-  display: none;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
 }
 
 .loading-card {
@@ -265,11 +620,7 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 16px;
-  padding: 28px 36px;
-  border-radius: var(--radius);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow);
+  font-size: 13px;
 }
 
 .loading-spinner {
@@ -281,107 +632,63 @@ body {
   animation: loading-spin 0.7s linear infinite;
 }
 
-#loading-label {
-  font-size: 13px;
-  color: var(--text);
-  font-family: var(--preview-font);
-}
-
-/* Success state (e.g. after a PDF export): drop the spinner, keep just the message. */
-.loading-card.success .loading-spinner {
-  display: none;
-}
-
 @keyframes loading-spin {
   to {
     transform: rotate(360deg);
   }
 }
 
-/* Export-to-PDF button (icon centred). */
-#export-pdf {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation-duration: 3s !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* ---------- PDF export ----------
-   These rules are applied to the LIVE DOM (via the `exporting` class on <html>, toggled in
-   JS around the printToPDF call) rather than through `@media print`. Electron's printToPDF
-   does emulate print media, but a media query adds no specificity — so equal-specificity
-   @media print rules lose the cascade to editor.css (imported after main.css), leaving the
-   dark page background and the centered 820px column in the PDF. A real class with
-   `html.exporting …` selectors (+ !important on the load-bearing props) reliably wins. */
-html.exporting {
-  /* Force a clean light palette regardless of the on-screen theme. */
-  --bg-preview: #ffffff;
-  --border: rgba(0, 0, 0, 0.08);
-  --border-strong: rgba(0, 0, 0, 0.14);
-  --text: #1f2328;
-  --text-muted: #59636e;
-  --accent: #4c6ef5;
-  --accent-soft: rgba(76, 110, 245, 0.12);
-  --code-bg: #f0f1f4;
-  /* Set on <html> itself so the page canvas (incl. margins) is white, not the dark bg. */
-  background: #fff !important;
-  height: auto !important;
-  overflow: visible !important;
+   Applied to the live page through the `exporting` class on <html>, not `@media print`: a media
+   query adds no specificity, so its rules lost to editor.css and left the dark background and
+   the narrow centred column in the PDF. The document is drawn into #print-root for this. */
+#print-root {
+  display: none;
 }
 
+html.exporting,
 html.exporting body {
   background: #fff !important;
   height: auto !important;
   overflow: visible !important;
 }
 
-/* Everything except the preview is hidden in the PDF. */
-html.exporting #toolbar,
-html.exporting #statusbar,
-html.exporting #divider,
-html.exporting #editor-pane {
+html.exporting #app,
+html.exporting #toasts,
+html.exporting .copy-btn {
   display: none !important;
 }
 
-html.exporting #app {
-  display: block !important;
-  height: auto !important;
-}
-
-html.exporting #panes {
-  display: block !important;
-  overflow: visible !important;
-}
-
-/* Show the preview full-width even if the app is currently in Focus/Editor mode. */
-html.exporting #preview-pane {
-  display: block !important;
-  width: 100% !important;
-  height: auto !important;
-  overflow: visible !important;
-  background: #fff !important;
-}
-
-html.exporting .markdown-body {
+html.exporting #print-root {
+  display: block;
   max-width: none !important;
   padding: 0 !important;
-  color: #1f2328;
+  font-size: calc(14px * var(--text-scale));
 }
 
-/* Keep atomic blocks from splitting awkwardly across pages. */
-html.exporting .markdown-body pre,
-html.exporting .markdown-body blockquote,
-html.exporting .markdown-body table,
-html.exporting .markdown-body img {
+html.exporting .markdown-body pre {
+  white-space: pre-wrap; /* paper can't scroll */
+  overflow-wrap: anywhere;
+}
+
+/* Keep small blocks from splitting across pages. */
+html.exporting .markdown-body :is(pre, blockquote, .alert, tr, img, .katex-display) {
   break-inside: avoid;
 }
 
-html.exporting .markdown-body h1,
-html.exporting .markdown-body h2,
-html.exporting .markdown-body h3 {
+html.exporting .markdown-body :is(h1, h2, h3, h4) {
   break-after: avoid;
 }
 
-/* Keep the "Exporting…" overlay visible on screen during export, but out of the PDF. */
+/* The "Exporting…" cover stays on screen but out of the PDF. */
 @media print {
   #loading-overlay {
     display: none !important;

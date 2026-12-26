@@ -1,169 +1,134 @@
-import { EditorState, EditorSelection, Compartment } from '@codemirror/state'
-import { EditorView, keymap, highlightActiveLine, drawSelection } from '@codemirror/view'
-import { history, historyKeymap, defaultKeymap, indentWithTab } from '@codemirror/commands'
+import { EditorState } from '@codemirror/state'
+import { EditorView, drawSelection, dropCursor, highlightActiveLine, keymap } from '@codemirror/view'
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { syntaxHighlighting, defaultHighlightStyle } from '@codemirror/language'
-import { oneDark } from '@codemirror/theme-one-dark'
+import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import { languages } from '@codemirror/language-data'
+import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search'
+import { tags as t } from '@lezer/highlight'
+import { cycleHeading, insertLink, toggleList, toggleWrap } from './formatting.js'
 
-// Compartment lets us swap the editor theme (light/dark) without rebuilding state.
-const themeCompartment = new Compartment()
+// Colours are CSS variables, so switching theme needs no work in the editor.
+const highlightStyle = HighlightStyle.define([
+  { tag: t.heading, color: 'var(--syn-heading)', fontWeight: '700' },
+  { tag: t.strong, fontWeight: '700' },
+  { tag: t.emphasis, fontStyle: 'italic' },
+  { tag: t.strikethrough, textDecoration: 'line-through' },
+  { tag: [t.link, t.url], color: 'var(--syn-link)' },
+  { tag: t.monospace, color: 'var(--syn-string)' },
+  { tag: [t.quote, t.comment, t.meta], color: 'var(--syn-comment)' },
+  { tag: [t.processingInstruction, t.contentSeparator], color: 'var(--syn-mark)' },
+  { tag: [t.keyword, t.operatorKeyword, t.modifier, t.tagName], color: 'var(--syn-keyword)' },
+  { tag: [t.string, t.special(t.string), t.regexp], color: 'var(--syn-string)' },
+  { tag: [t.number, t.bool, t.null, t.atom], color: 'var(--syn-number)' },
+  { tag: [t.function(t.variableName), t.typeName, t.className, t.attributeName, t.propertyName], color: 'var(--syn-name)' }
+])
 
-// Base look-and-feel; font is driven by the --editor-font CSS variable.
-const baseTheme = EditorView.theme({
-  // Font scales fluidly with the editor pane's width (cqi = 1% of container inline-size),
-  // clamped so it stays readable at extreme window sizes.
-  '&': { height: '100%', fontSize: 'clamp(12px, 1.8cqi, 20px)' },
-  '.cm-scroller': {
-    fontFamily: 'var(--editor-font)',
-    lineHeight: '1.7',
-    padding: '8px 4px'
-  },
-  '.cm-content': { caretColor: 'var(--accent)' },
+const theme = EditorView.theme({
+  '&': { height: '100%', color: 'var(--text)', backgroundColor: 'var(--bg-editor)', fontSize: 'var(--pane-font-size)' },
   '&.cm-focused': { outline: 'none' },
-  '.cm-line': { padding: '0 16px' }
+  '.cm-scroller': { fontFamily: 'var(--editor-font)', lineHeight: '1.7' },
+  '.cm-content': { caretColor: 'var(--accent)', padding: '20px 0 40vh' },
+  '.cm-line': { padding: '0 24px' },
+  '.cm-cursor': { borderLeftColor: 'var(--accent)', borderLeftWidth: '2px' },
+  '.cm-activeLine': { backgroundColor: 'var(--active-line)' },
+  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': {
+    backgroundColor: 'var(--selection)'
+  },
+  '.cm-selectionMatch': { backgroundColor: 'var(--accent-soft)' },
+  '.cm-searchMatch': { backgroundColor: 'var(--search-match)' },
+  '.cm-searchMatch-selected': { backgroundColor: 'var(--search-current)' }
 })
 
-/**
- * Wrap (or unwrap) each selection range with `marker`, e.g. ** for bold.
- */
-function toggleWrap(view, marker) {
-  view.dispatch(
-    view.state.changeByRange((range) => {
-      const { state } = view
-      const before = state.sliceDoc(range.from - marker.length, range.from)
-      const after = state.sliceDoc(range.to, range.to + marker.length)
-      if (before === marker && after === marker) {
-        return {
-          changes: [
-            { from: range.from - marker.length, to: range.from },
-            { from: range.to, to: range.to + marker.length }
-          ],
-          range: EditorSelection.range(range.from - marker.length, range.to - marker.length)
-        }
-      }
-      const text = state.sliceDoc(range.from, range.to)
-      return {
-        changes: { from: range.from, to: range.to, insert: marker + text + marker },
-        range: EditorSelection.range(range.from + marker.length, range.to + marker.length)
-      }
+export function createEditor({ parent, onChange }) {
+  const command = (make) => (view) => {
+    view.dispatch(make(view.state))
+    return true
+  }
+  const actions = {
+    bold: command((s) => toggleWrap(s, '**')),
+    italic: command((s) => toggleWrap(s, '*')),
+    code: command((s) => toggleWrap(s, '`')),
+    heading: command(cycleHeading),
+    list: command((s) => toggleList(s)),
+    task: command((s) => toggleList(s, true)),
+    link: command(insertLink)
+  }
+
+  const extensions = [
+    history(),
+    drawSelection(),
+    dropCursor(),
+    highlightActiveLine(),
+    highlightSelectionMatches({ minSelectionLength: 2 }),
+    search({ top: true }),
+    EditorState.allowMultipleSelections.of(true),
+    EditorView.lineWrapping,
+    EditorView.contentAttributes.of({ 'aria-label': 'Markdown editor', spellcheck: 'false' }),
+    markdown({ base: markdownLanguage, codeLanguages: languages }),
+    syntaxHighlighting(highlightStyle),
+    keymap.of([
+      { key: 'Mod-b', run: actions.bold },
+      { key: 'Mod-i', run: actions.italic },
+      { key: 'Mod-h', run: actions.heading },
+      { key: 'Mod-k', run: actions.link },
+      ...searchKeymap,
+      indentWithTab,
+      ...historyKeymap,
+      ...defaultKeymap
+    ]),
+    theme,
+    EditorView.updateListener.of((update) => {
+      if (update.docChanged) onChange(update.state)
     })
-  )
-  view.focus()
-}
+  ]
 
-function selectedLineNumbers(state) {
-  const lines = []
-  for (const range of state.selection.ranges) {
-    const first = state.doc.lineAt(range.from).number
-    const last = state.doc.lineAt(range.to).number
-    for (let n = first; n <= last; n++) if (!lines.includes(n)) lines.push(n)
-  }
-  return lines
-}
+  const createState = (text) => EditorState.create({ doc: text, extensions })
+  const view = new EditorView({ state: createState(''), parent })
 
-/**
- * Toggle a line prefix (e.g. "# " or "- ") on every selected line.
- */
-function toggleLinePrefix(view, prefix) {
-  const { state } = view
-  const lineNums = selectedLineNumbers(state)
-  const allPrefixed = lineNums.every((n) => state.doc.line(n).text.startsWith(prefix))
-  const changes = []
-  for (const n of lineNums) {
-    const line = state.doc.line(n)
-    if (allPrefixed) {
-      changes.push({ from: line.from, to: line.from + prefix.length })
-    } else if (!line.text.startsWith(prefix)) {
-      changes.push({ from: line.from, insert: prefix })
-    }
-  }
-  if (changes.length) view.dispatch({ changes })
-  view.focus()
-}
-
-function insertLink(view) {
-  view.dispatch(
-    view.state.changeByRange((range) => {
-      const text = view.state.sliceDoc(range.from, range.to) || 'text'
-      const insert = `[${text}](url)`
-      const urlStart = range.from + text.length + 3 // past "[text]("
-      return {
-        changes: { from: range.from, to: range.to, insert },
-        range: EditorSelection.range(urlStart, urlStart + 3)
-      }
-    })
-  )
-  view.focus()
-}
-
-export function createEditor({ parent, initialDoc = '', onChange, isDark = false }) {
-  const updateListener = EditorView.updateListener.of((update) => {
-    if (update.docChanged && onChange) onChange(view.state.doc.toString())
-  })
-
-  const state = EditorState.create({
-    doc: initialDoc,
-    extensions: [
-      history(),
-      drawSelection(),
-      highlightActiveLine(),
-      EditorView.lineWrapping,
-      markdown({ base: markdownLanguage, codeLanguages: [] }),
-      syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-      keymap.of([
-        { key: 'Mod-b', run: () => (toggleWrap(view, '**'), true) },
-        { key: 'Mod-i', run: () => (toggleWrap(view, '*'), true) },
-        { key: 'Mod-h', run: () => (toggleLinePrefix(view, '# '), true) },
-        { key: 'Mod-k', run: () => (insertLink(view), true) },
-        indentWithTab,
-        ...historyKeymap,
-        ...defaultKeymap
-      ]),
-      baseTheme,
-      themeCompartment.of(isDark ? oneDark : []),
-      updateListener
-    ]
-  })
-
-  const view = new EditorView({ state, parent })
-
-  const commands = {
-    bold: () => toggleWrap(view, '**'),
-    italic: () => toggleWrap(view, '*'),
-    code: () => toggleWrap(view, '`'),
-    heading: () => toggleLinePrefix(view, '# '),
-    list: () => toggleLinePrefix(view, '- '),
-    link: () => insertLink(view)
-  }
+  // Height of the top edge of the visible area, measured from the start of the text.
+  const topOffset = () => view.scrollDOM.getBoundingClientRect().top - view.documentTop
 
   return {
     view,
-    commands,
-    get scrollDOM() {
-      return view.scrollDOM
+    createState,
+    showState: (state) => view.setState(state),
+    commands: Object.fromEntries(
+      Object.entries(actions).map(([name, run]) => [name, () => (run(view), view.focus())])
+    ),
+    openSearch: () => openSearchPanel(view),
+    focus: () => view.focus(),
+
+    /** The line at the top of the visible area; 12.5 means halfway through line 12. */
+    getTopLine() {
+      const y = Math.max(0, topOffset())
+      const block = view.lineBlockAtHeight(y)
+      const line = view.state.doc.lineAt(block.from).number
+      return line + Math.min(0.999, Math.max(0, (y - block.top) / block.height))
     },
-    getContent: () => view.state.doc.toString(),
-    setContent: (text) => {
-      view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: text }
-      })
-    },
-    lineCount: () => view.state.doc.lines,
-    // 1-based line number currently at the top of the visible editor viewport.
-    getFirstVisibleLine: () => {
-      const block = view.lineBlockAtHeight(view.scrollDOM.scrollTop)
-      return view.state.doc.lineAt(block.from).number
-    },
-    // Smoothly scroll the editor so `line` sits at the top of the viewport.
-    scrollToLine: (line) => {
-      const total = view.state.doc.lines
-      const clamped = Math.max(1, Math.min(total, Math.round(line)))
-      const pos = view.state.doc.line(clamped).from
-      view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: 'start' }) })
-    },
-    setTheme: (dark) => {
-      view.dispatch({ effects: themeCompartment.reconfigure(dark ? oneDark : []) })
-    },
-    focus: () => view.focus()
+    setTopLine(value) {
+      const { doc } = view.state
+      const number = Math.min(doc.lines, Math.max(1, Math.floor(value)))
+      const move = () => {
+        if (number > doc.lines || view.state.doc !== doc) return
+        const block = view.lineBlockAt(doc.line(number).from)
+        const target = value <= 1 ? 0 : view.scrollDOM.scrollTop + block.top + (value - number) * block.height - topOffset()
+        if (Math.abs(target - view.scrollDOM.scrollTop) > 1) view.scrollDOM.scrollTop = target
+      }
+      move()
+      // Heights of lines that were never on screen are estimates; correct once they are measured.
+      view.requestMeasure({ read: () => {}, write: () => requestAnimationFrame(move) })
+    }
   }
+}
+
+/** The smallest single change that turns `doc` into `text`, so cursor and undo stay useful. */
+export function minimalChange(doc, text) {
+  const old = doc.toString()
+  let from = 0
+  const max = Math.min(old.length, text.length)
+  while (from < max && old[from] === text[from]) from++
+  let end = 0
+  while (end < max - from && old[old.length - 1 - end] === text[text.length - 1 - end]) end++
+  return { from, to: old.length - end, insert: text.slice(from, text.length - end) }
 }

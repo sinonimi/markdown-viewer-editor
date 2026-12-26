@@ -5,81 +5,131 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:;"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: mdimg:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <title>Markdown Editor</title>
   </head>
   <body>
     <div id="app" data-mode="split">
       <header id="toolbar">
-        <div class="toolbar-group" id="format-group">
-          <button class="tb-btn" data-cmd="bold" title="Bold (Ctrl+B)"><strong>B</strong></button>
-          <button class="tb-btn" data-cmd="italic" title="Italic (Ctrl+I)"><em>I</em></button>
-          <button class="tb-btn" data-cmd="heading" title="Heading (Ctrl+H)">H</button>
-          <button class="tb-btn" data-cmd="list" title="Bullet List">&#8801;</button>
-          <button class="tb-btn" data-cmd="link" title="Link (Ctrl+K)">&#128279;</button>
-          <button class="tb-btn mono" data-cmd="code" title="Inline Code">&lt;/&gt;</button>
+        <button class="tb-btn group-toggle" id="format-toggle" title="Formatting" aria-label="Formatting" aria-expanded="false" aria-controls="format-group">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 11 5l6 14M7.2 14h7.6M18 9l2 2 2-2" /></svg>
+        </button>
+        <div class="toolbar-group" id="format-group" role="group" aria-label="Formatting">
+          <button class="tb-btn" data-cmd="bold" title="Bold (Ctrl+B)" aria-label="Bold">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z" /></svg>
+          </button>
+          <button class="tb-btn" data-cmd="italic" title="Italic (Ctrl+I)" aria-label="Italic">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5h8M6 19h8M14 5l-4 14" /></svg>
+          </button>
+          <button class="tb-btn" data-cmd="heading" title="Heading: #, ##, ### (Ctrl+H)" aria-label="Heading">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 5v14M6 12h12" /></svg>
+          </button>
+          <button class="tb-btn" data-cmd="list" title="Bullet list" aria-label="Bullet list">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" /></svg>
+          </button>
+          <button class="tb-btn" data-cmd="task" title="Task list" aria-label="Task list">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" /><path d="m8 12 3 3 5-6" /></svg>
+          </button>
+          <button class="tb-btn" data-cmd="link" title="Link (Ctrl+K)" aria-label="Link">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 .4l3-3A4 4 0 0 0 13.4 5.700l-1.400 1.400M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.600 5.700l1.400-1.400" /></svg>
+          </button>
+          <button class="tb-btn" data-cmd="code" title="Inline code" aria-label="Inline code">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5" /></svg>
+          </button>
         </div>
 
         <div class="toolbar-spacer"></div>
 
-        <button class="tb-btn" id="export-pdf" title="Export preview to PDF (saved version)">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 3v12" />
-            <path d="m7 10 5 5 5-5" />
-            <path d="M5 21h14" />
-          </svg>
+        <button class="tb-btn" id="open-search" title="Find and replace (Ctrl+F)" aria-label="Find and replace">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500" /><path d="m16 16 4.500 4.500" /></svg>
+        </button>
+        <button class="tb-btn" id="export-pdf" title="Export the saved version to PDF (Ctrl+Shift+E)" aria-label="Export to PDF">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14" /></svg>
         </button>
 
-        <div class="toolbar-group" id="layout-group">
-          <button class="tb-btn" data-mode="split" title="Split View (Ctrl+1)">Split</button>
-          <button class="tb-btn" data-mode="focus" title="Editor Only (Ctrl+2)">Editor</button>
-          <button class="tb-btn" data-mode="preview" title="Preview Only (Ctrl+3)">Preview</button>
+        <div class="toolbar-group" id="layout-group" role="group" aria-label="Layout">
+          <button class="tb-btn" data-mode="split" title="Split view (Ctrl+1)" aria-label="Split view">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M12 5v14" /></svg><span>Split</span>
+          </button>
+          <button class="tb-btn" data-mode="focus" title="Editor only (Ctrl+2)" aria-label="Editor only">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 1-4L16 5l3 3L8 19z" /></svg><span>Editor</span>
+          </button>
+          <button class="tb-btn" data-mode="preview" title="Preview only (Ctrl+3)" aria-label="Preview only">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z" /><circle cx="12" cy="12" r="2.800" /></svg><span>Preview</span>
+          </button>
         </div>
 
-        <div class="toolbar-group" id="settings-group">
-          <label class="field">
-            <span>Aa</span>
-            <select id="editor-font" title="Editor font"></select>
-          </label>
-          <label class="field">
-            <span>&#182;</span>
-            <select id="preview-font" title="Preview font"></select>
-          </label>
-          <button class="tb-btn" id="theme-toggle" title="Toggle Theme (Ctrl+Shift+T)">&#9790;</button>
-        </div>
-      </header>
-
-      <main id="panes">
-        <section id="editor-pane" class="pane">
-          <div id="editor"></div>
-        </section>
-        <div id="divider">
-          <div class="sync-pill">
-            <button id="sync-to-preview" title="Scroll preview to match the editor's top line">&#8594;</button>
-            <button id="sync-to-editor" title="Scroll editor to match the preview's top">&#8592;</button>
+        <button class="tb-btn group-toggle" id="settings-toggle" title="Fonts and text size" aria-label="Fonts and text size" aria-expanded="false" aria-controls="settings-group">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg>
+        </button>
+        <div class="toolbar-group" id="settings-group" role="group" aria-label="Fonts and text size">
+          <label class="field"><span>Editor</span><select id="editor-font" title="Editor font"></select></label>
+          <label class="field"><span>Preview</span><select id="preview-font" title="Preview font"></select></label>
+          <div class="field">
+            <span>Text</span>
+            <div class="stepper">
+              <button id="text-smaller" title="Smaller text" aria-label="Smaller text">−</button>
+              <button id="text-size" title="Reset text size">100%</button>
+              <button id="text-larger" title="Larger text" aria-label="Larger text">+</button>
+            </div>
           </div>
         </div>
-        <section id="preview-pane" class="pane">
+        <button class="tb-btn" id="theme-toggle" title="Toggle theme (Ctrl+Shift+T)" aria-label="Toggle theme">
+          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8 8 0 0 1 9.500 4a8 8 0 1 0 10.500 10.500z" /></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400" /></svg>
+        </button>
+      </header>
+
+      <nav id="tabbar" aria-label="Open documents">
+        <div id="tab-list" role="tablist"></div>
+        <button class="tab-btn" id="new-tab" title="New tab (Ctrl+N)" aria-label="New tab">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        </button>
+        <span class="toolbar-spacer"></span>
+        <button class="tab-btn" id="recent-files" title="Recent files" aria-label="Recent files" aria-haspopup="menu" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500" /><path d="M12 7v5l3.500 2" /></svg>
+        </button>
+      </nav>
+
+      <div id="banner" role="alert" hidden>
+        <span id="banner-text"></span>
+        <button id="banner-reload">Use the version on disk</button>
+        <button id="banner-dismiss">Keep mine</button>
+      </div>
+
+      <main id="panes">
+        <section id="editor-pane" class="pane" aria-label="Editor">
+          <div id="editor"></div>
+        </section>
+        <div id="divider" role="separator" aria-orientation="vertical" aria-label="Resize panes" aria-valuemin="20" aria-valuemax="80" aria-valuenow="50" tabindex="0" title="Drag to resize, double-click to reset">
+          <div class="sync-pill">
+            <button id="sync-to-preview" title="Scroll the preview to match the editor" aria-label="Scroll the preview to match the editor">&#8594;</button>
+            <button id="sync-to-editor" title="Scroll the editor to match the preview" aria-label="Scroll the editor to match the preview">&#8592;</button>
+          </div>
+        </div>
+        <section id="preview-pane" class="pane" tabindex="-1" aria-label="Preview">
           <article id="preview" class="markdown-body"></article>
         </section>
       </main>
 
-      <div id="loading-overlay" hidden>
-        <div class="loading-card">
-          <div class="loading-spinner"></div>
-          <div id="loading-label">Opening…</div>
-        </div>
-      </div>
-
       <footer id="statusbar">
         <span id="status-filename">Untitled</span>
         <span class="status-spacer"></span>
-        <button id="status-refresh" title="Large file — preview updates on save" hidden>&#8635; Update preview</button>
+        <button id="status-sync" title="Scroll the editor and preview together">Scroll sync: on</button>
         <span id="status-words">0 words</span>
-        <span class="status-divider">·</span>
         <button id="status-zoom" title="Reset zoom (Ctrl+0)">100%</button>
       </footer>
+    </div>
+
+    <div id="recent-menu" popover></div>
+    <div id="toasts"></div>
+    <article id="print-root" class="markdown-body"></article>
+    <div id="loading-overlay" hidden>
+      <div class="loading-card">
+        <div class="loading-spinner"></div>
+        <div>Exporting PDF…</div>
+      </div>
     </div>
 
     <script type="module" src="./main.js"></script>
