@@ -3,6 +3,7 @@
   "version": "2.0.0",
   "description": "A modern, distraction-free Markdown editor with live preview.",
   "main": "out/main/index.js",
+  "desktopName": "markdown-viewer-editor.desktop",
   "author": "Jacopo Simonini",
   "license": "MIT",
   "homepage": "https://github.com/jacopo/markdown-viewer-editor",
@@ -58,7 +59,8 @@
       "mimeTypes": [
         "text/markdown",
         "text/x-markdown"
-      ]
+      ],
+      "syncDesktopName": true
     }
   },
   "engines": {
