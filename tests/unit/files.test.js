@@ -81,7 +81,7 @@ describe('recent files and recovery', () => {
     const recovery = createRecovery(at('drafts'))
     const id = '123e4567-e89b-12d3-a456-426614174000'
     await recovery.save({ id, content: 'work' })
-    expect(await recovery.list()).toEqual([{ id, content: 'work' }])
+    expect(await recovery.list()).toMatchObject([{ id, content: 'work' }])
     recovery.save({ id, content: 'late' })
     await recovery.remove(id)
     expect(await recovery.list()).toEqual([])

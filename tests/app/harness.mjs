@@ -43,7 +43,9 @@ export const failed = () => failures
 
 export async function launch({ files = [], profile = mkdtempSync(join(work, 'profile-')), args = [] } = {}) {
   const app = await _electron.launch({
-    args: [ROOT, `--user-data-dir=${profile}`, '--force-color-profile=srgb', ...args, ...files],
+    // APP_BIN tests a packaged app instead of the build in out/.
+    ...(process.env.APP_BIN && { executablePath: process.env.APP_BIN }),
+    args: [...(process.env.APP_BIN ? [] : [ROOT]), `--user-data-dir=${profile}`, '--force-color-profile=srgb', ...args, ...files],
     cwd: ROOT,
     timeout: 30000
   })

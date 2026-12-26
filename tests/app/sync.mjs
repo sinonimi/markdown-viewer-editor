@@ -46,6 +46,21 @@ export default async function () {
     ok(Math.abs(a - b) <= 1, 'the arrow buttons still sync by hand', [a, b])
     await page.click('#status-sync')
 
+    // Changing layout keeps the place, including after scrolling with only one pane visible
+    await page.hover('#editor-pane')
+    await page.mouse.wheel(0, -20000)
+    await sleep(300)
+    await t.menu('mode', 'preview')
+    await sleep(400)
+    await page.hover('#preview-pane')
+    await page.mouse.wheel(0, 6000)
+    await sleep(350)
+    const alone = await part('#preview h2', '#preview-pane')
+    await t.menu('mode', 'split')
+    await sleep(700)
+    const after = await both()
+    ok(alone > 5 && after.every((n) => Math.abs(n - alone) <= 1), 'changing the layout keeps the place in both panes', [alone, after])
+
     // Find and replace
     await page.focus('.cm-content')
     await page.keyboard.press('Control+f')

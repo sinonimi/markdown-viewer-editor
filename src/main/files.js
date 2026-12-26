@@ -186,9 +186,10 @@ export function createRecovery(dir) {
   return {
     save(draft) {
       const file = fileFor(draft.id)
+      const data = JSON.stringify({ ...draft, savedAt: Date.now() })
       return enqueue(draft.id, async () => {
         await mkdir(dir, { recursive: true, mode: 0o700 })
-        await writeAtomic(file, JSON.stringify(draft), 0o600)
+        await writeAtomic(file, data, 0o600)
       })
     },
     remove(id) {
@@ -200,6 +201,7 @@ export function createRecovery(dir) {
       const names = await readdir(dir).catch(() => [])
       await Promise.all(names.filter((n) => n.endsWith('.tmp')).map((n) => unlink(join(dir, n)).catch(() => {})))
     },
+    /** All drafts, the most recently edited last. */
     async list() {
       const names = await readdir(dir).catch(() => [])
       const drafts = []
@@ -208,7 +210,7 @@ export function createRecovery(dir) {
         const draft = await readJson(join(dir, name), null)
         if (draft && draft.id === name.slice(0, -5) && typeof draft.content === 'string') drafts.push(draft)
       }
-      return drafts
+      return drafts.sort((a, b) => a.savedAt - b.savedAt)
     }
   }
 }

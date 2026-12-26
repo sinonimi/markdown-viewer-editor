@@ -1,10 +1,10 @@
 // Keeps the editor and the preview at the same place in the document, by source line.
 const AUTO_KEY = 'md:auto-sync'
 
-export function createSync({ editor, preview, editorPane, previewPane, isSplit }) {
+export function createSync({ editor, preview, editorPane, previewPane, getMode }) {
+  const isSplit = () => getMode() === 'split'
   let auto = localStorage.getItem(AUTO_KEY) !== 'off'
   let leader = 'editor' // the pane the user touched last; the other one follows it
-  let queued = false
   let settling = 0 // until this time, scroll events come from a resize and not from the user
   const place = { editor: 1, preview: 1 } // line at the top of each pane
 
@@ -52,19 +52,23 @@ export function createSync({ editor, preview, editorPane, previewPane, isSplit }
     editorPane.addEventListener(type, () => (leader = 'editor'), { capture: true, passive: true })
     previewPane.addEventListener(type, () => (leader = 'preview'), { capture: true, passive: true })
   }
+  // One pane moved by itself. A hidden pane has no position of its own, so it takes this one
+  // and is in the right place when it is shown again.
+  function remember(pane) {
+    place[pane] = pane === 'editor' ? editor.getTopLine() : getPreviewLine()
+    if (!isSplit()) place.editor = place.preview = place[pane]
+  }
+  const queue = new Set()
   function onScroll(pane) {
     if (performance.now() < settling) return
     if (pane !== leader && auto && isSplit()) return // this pane is following
-    if (queued) return
-    queued = true
+    if (queue.has(pane)) return
+    queue.add(pane)
     requestAnimationFrame(() => {
-      queued = false
+      queue.delete(pane)
       if (performance.now() < settling) return
       if (auto && isSplit()) (leader === 'editor' ? toPreview : toEditor)()
-      else {
-        place.editor = editor.getTopLine()
-        place.preview = getPreviewLine()
-      }
+      else remember(pane)
     })
   }
   editor.view.scrollDOM.addEventListener('scroll', () => onScroll('editor'), { passive: true })
@@ -82,6 +86,15 @@ export function createSync({ editor, preview, editorPane, previewPane, isSplit }
   const observer = new ResizeObserver(settle)
   observer.observe(editorPane)
   observer.observe(previewPane)
+
+  /** The preview was redrawn: put it back beside the editor, once any resize has settled. */
+  let refreshTimer = null
+  function refresh() {
+    clearTimeout(refreshTimer)
+    const wait = settling - performance.now()
+    if (wait > 0) refreshTimer = setTimeout(refresh, wait + 20)
+    else if (auto && isSplit() && leader === 'editor') toPreview()
+  }
 
   return {
     toPreview,
@@ -101,9 +114,6 @@ export function createSync({ editor, preview, editorPane, previewPane, isSplit }
       leader = 'editor'
       settle()
     },
-    /** The preview was redrawn: put it back beside the editor. */
-    refresh() {
-      if (auto && isSplit() && leader === 'editor' && performance.now() >= settling) toPreview()
-    }
+    refresh
   }
 }

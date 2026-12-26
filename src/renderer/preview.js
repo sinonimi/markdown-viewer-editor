@@ -68,7 +68,7 @@ export function createPreview(container, { onRendered, onToggleTask, onLink, onC
   }
 
   function newView(path) {
-    return { path, text: null, blocks: [], links: {}, footnotes: new Map(), notesKey: '', notes: null, scrollTop: 0 }
+    return { path, text: null, blocks: [], links: {}, footnotes: new Map(), notesKey: '', notes: null }
   }
 
   // ---- Large libraries, loaded the first time a document needs them ----
@@ -264,8 +264,13 @@ export function createPreview(container, { onRendered, onToggleTask, onLink, onC
       const el = target.closest('.md-block')
       const block = el && view.blocks.find((b) => b.el === el)
       if (!block) return
-      const boxes = [...el.querySelectorAll(`input[data-task="${TASK_MARK}"]`)]
-      onToggleTask?.({ text: view.text, block, index: boxes.indexOf(target), count: boxes.length })
+      const boxesIn = (root) => [...root.querySelectorAll(`input[data-task="${TASK_MARK}"]`)]
+      const boxes = boxesIn(el)
+      const at = view.blocks.indexOf(block)
+      const index = boxes.indexOf(target)
+      onToggleTask?.({ text: view.text, block, index, count: boxes.length })
+      const redrawn = view.blocks[at]
+      if (redrawn) boxesIn(redrawn.el)[index]?.focus({ preventScroll: true }) // for keyboard use
       return
     }
     const copy = target.closest('.copy-btn')
@@ -308,7 +313,6 @@ export function createPreview(container, { onRendered, onToggleTask, onLink, onC
       else if (view.blocks.some((b) => b.pending)) fillSlice()
       else onRendered?.()
     },
-    isShowing: (id, text) => view !== null && views.get(id) === view && view.text === text,
     forget: (id) => views.delete(id),
     get blocks() {
       return view?.blocks || []

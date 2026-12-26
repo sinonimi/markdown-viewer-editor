@@ -33,6 +33,13 @@ export default async function () {
     await t.menu('save')
     await until(async () => (await t.asked()).some((q) => q.includes('changed by another program')), 'question')
     equal(readFileSync(crlf, 'utf-8'), '# Changed again, longer\n', 'saving asks first; Cancel leaves the other version')
+    await t.page.click('#banner-dismiss')
+    await t.menu('save')
+    await until(() => readFileSync(crlf, 'utf-8').includes('mine'), 'save after Keep mine')
+    equal(await t.asked(), [], 'after "Keep mine", saving does not ask again')
+    await t.typeAtEnd(' too')
+    writeFileSync(crlf, '# Changed again, longer\n')
+    await until(() => banner(t), 'banner again')
     await t.page.click('#banner-reload')
     await until(async () => (await t.text()).includes('Changed again'), 'reload')
     await t.page.focus('.cm-content')
@@ -74,7 +81,7 @@ export default async function () {
     await until(async () => (await t.asked()).some((q) => q.includes('locked.md')), 'close question')
     equal(await windows(t), 1, 'closing the window asks about unsaved work')
 
-    // Power cut: kill the app with unsaved work, then start again
+    // Power cut: kill the app with unsaved work, change a file meanwhile, then start again
     await t.menu('new')
     await until(async () => (await t.active()) === 'Untitled', 'new tab')
     await t.typeAtEnd('never saved')
@@ -86,11 +93,18 @@ export default async function () {
     t.app.process().kill('SIGKILL')
     await gone
     await sleep(500)
+    chmodSync(locked, 0o644)
+    writeFileSync(locked, 'newer on disk')
     t = await launch({ profile })
     await until(async () => (await t.tabs()).length === 2, 'recovered tabs')
     equal((await t.tabs()).sort(), ['*Untitled', '*locked.md'], 'after a crash, unsaved documents come back')
     equal(await t.text(), 'never saved', 'with their text')
-    equal(readFileSync(locked, 'utf-8'), 'locked', 'and the files on disk were not touched')
+    await t.page.click('.tab:has-text("locked.md")')
+    ok(await banner(t), 'a file that changed in the meantime is pointed out')
+    await t.menu('save')
+    await until(async () => (await t.asked()).length === 1, 'question before overwriting')
+    equal(readFileSync(locked, 'utf-8'), 'newer on disk', 'and is not overwritten without asking')
+    await t.page.click('.tab:has-text("Untitled")')
 
     // If only the interface crashes, it restarts with the work and the other tabs
     await t.openLater(crlf)

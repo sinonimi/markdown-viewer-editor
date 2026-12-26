@@ -146,7 +146,8 @@ export function createDocuments({ api, editor, sync, preview, toast, onUpdate })
       const file = path ? await api.readFile(path) : null
       const onDisk = file && !file.error
       const doc = add({ id, path, title: draft.title || untitledName(), eol, bom, encoding, content: onDisk ? file.content : '' })
-      doc.stamp = onDisk ? file.stamp : draft.stamp
+      doc.stamp = draft.stamp // so saving asks first if the file has changed since
+      doc.diskStamp = file?.stamp ?? null
       doc.hasDraft = true
       doc.state = doc.state.update({ changes: minimalChange(doc.state.doc, draft.content) }).state
       if (path && !onDisk) doc.warning = 'deleted'
@@ -232,12 +233,13 @@ export function createDocuments({ api, editor, sync, preview, toast, onUpdate })
     if (!doc || doc.saving) return
     if (sameStamp(doc.stamp, stamp)) {
       if (doc.warning === 'deleted') doc.warning = null // it is back, unchanged
-    } else if (!stamp) doc.warning = 'deleted'
-    else if (isDirty(doc)) doc.warning = 'changed'
+    } else if (!stamp) Object.assign(doc, { warning: 'deleted', diskStamp: null })
+    else if (isDirty(doc)) Object.assign(doc, { warning: 'changed', diskStamp: stamp })
     else {
       const file = await api.readFile(path)
       if (file.error) return
-      if (isDirty(doc)) doc.warning = 'changed' // edited while the file was being read
+      // It may have been edited here while the file was being read.
+      if (isDirty(doc)) Object.assign(doc, { warning: 'changed', diskStamp: stamp })
       else {
         replaceText(doc, file)
         toast(`${nameOf(doc)} was updated by another program.`)
@@ -267,7 +269,9 @@ export function createDocuments({ api, editor, sync, preview, toast, onUpdate })
     saveAll,
     reload: (options) => reload(active, options),
     changedOnDisk,
-    dismissWarning() {
+    /** "Keep mine": the next save may replace the version on disk that the banner was about. */
+    keepMine() {
+      active.stamp = active.diskStamp
       active.warning = null
       report()
     },

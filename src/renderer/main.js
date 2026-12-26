@@ -119,7 +119,7 @@ const sync = createSync({
   preview,
   editorPane: $('editor-pane'),
   previewPane: $('preview-pane'),
-  isSplit: () => layout.getMode() === 'split'
+  getMode: () => layout.getMode()
 })
 
 const theme = createTheme({ api, onTextChange: () => sync.settle() })
@@ -216,7 +216,7 @@ function openSearch() {
 
 // ---- Banner: the file changed on disk ----
 $('banner-reload').addEventListener('click', () => documents.reload({ ask: false }))
-$('banner-dismiss').addEventListener('click', () => documents.dismissWarning())
+$('banner-dismiss').addEventListener('click', () => documents.keepMine())
 
 // ---- Menu and system events ----
 api.onMenu('new', () => documents.create())
