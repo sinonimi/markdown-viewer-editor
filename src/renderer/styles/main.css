@@ -235,6 +235,18 @@ html[data-theme='dark'] .icon-moon {
   }
 }
 
+/* Extreme zoom in a small window: the toolbar takes two rows rather than losing buttons. */
+@media (max-width: 250px) {
+  #toolbar {
+    height: auto;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  #toolbar .toolbar-spacer {
+    display: none;
+  }
+}
+
 /* ---------- Tabs ---------- */
 #tabbar {
   flex: none;

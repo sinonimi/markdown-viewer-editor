@@ -1,7 +1,7 @@
 // node tests/app/run.mjs [group …]   Groups run one after another, one window at a time.
 import { failed } from './harness.mjs'
 
-const GROUPS = ['layout', 'tabs', 'files', 'markdown', 'sync', 'pdf']
+const GROUPS = ['layout', 'narrow', 'tabs', 'files', 'markdown', 'sync', 'pdf']
 const chosen = process.argv.slice(2).length ? process.argv.slice(2) : GROUPS
 for (const name of chosen) {
   console.log(`\n${name}`)

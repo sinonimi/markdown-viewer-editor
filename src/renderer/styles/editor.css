@@ -29,7 +29,8 @@
 }
 
 .cm-editor .cm-search .cm-textfield {
-  flex: 1 1 130px;
+  flex: 1 1 100px;
+  min-width: 0;
   max-width: 260px;
   height: 28px;
   margin: 0;

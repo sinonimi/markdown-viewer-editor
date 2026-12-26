@@ -23,7 +23,7 @@ npm run test:app   # build, then test the real app (opens windows; needs pdftote
 npm run package    # AppImage and .deb in release/
 ```
 
-`node tests/app/run.mjs files sync` runs only those groups (`layout`, `tabs`, `files`, `markdown`, `sync`, `pdf`).
+`node tests/app/run.mjs files sync` runs only those groups (`layout`, `narrow`, `tabs`, `files`, `markdown`, `sync`, `pdf`).
 
 If Electron says its program file is missing, run `node node_modules/electron/install.js`.
 
