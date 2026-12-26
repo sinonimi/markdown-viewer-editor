@@ -1,4 +1,5 @@
-import { equal, file, launch, ok, sleep, until } from './harness.mjs'
+import { join } from 'path'
+import { SHOTS, equal, file, launch, ok, sleep, until } from './harness.mjs'
 
 // Text and code of very different heights, so matching by percentage would fail.
 const DOC = Array.from({ length: 60 }, (_, i) =>
@@ -48,10 +49,12 @@ export default async function () {
     // Find and replace
     await page.focus('.cm-content')
     await page.keyboard.press('Control+f')
-    await page.fill('.cm-search [name=search]', 'Part 42')
+    await page.keyboard.type('Part 42')
     await page.keyboard.press('Enter')
     ok(await until(() => page.evaluate(() => document.querySelector('.cm-searchMatch-selected')?.textContent === 'Part 42'), 'match'), 'find jumps to the match')
-    await page.fill('.cm-search [name=replace]', 'Chapter 42')
+    await page.click('.cm-search [name=replace]')
+    await page.keyboard.type('Chapter 42')
+    await page.screenshot({ path: join(SHOTS, 'find.png') })
     await page.click('.cm-search [name=replaceAll]')
     ok(await until(() => page.evaluate(() => document.getElementById('preview').textContent.includes('Chapter 42')), 'replace'), 'replace all works and updates the preview')
     await page.keyboard.press('Escape')

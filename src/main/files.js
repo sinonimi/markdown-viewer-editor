@@ -195,6 +195,11 @@ export function createRecovery(dir) {
       const file = fileFor(id)
       return enqueue(id, () => unlink(file).catch(() => {}))
     },
+    /** Remove half-written files left by a power cut. Only safe before any draft is saved. */
+    async cleanUp() {
+      const names = await readdir(dir).catch(() => [])
+      await Promise.all(names.filter((n) => n.endsWith('.tmp')).map((n) => unlink(join(dir, n)).catch(() => {})))
+    },
     async list() {
       const names = await readdir(dir).catch(() => [])
       const drafts = []

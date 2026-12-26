@@ -15,6 +15,12 @@ export default async function () {
     await until(async () => (await t.tabs())[0] === 'crlf.md', 'save')
     equal(readFileSync(crlf, 'utf-8'), '# Windows\r\nfile\r\nx', 'Windows line endings are kept')
 
+    await t.typeAtEnd('y')
+    await t.menu('save')
+    await t.menu('save')
+    await sleep(500)
+    equal([await t.asked(), await t.tabs()], [[], ['crlf.md']], 'saving twice quickly asks nothing')
+
     // Another program changes the file
     writeFileSync(crlf, '# Changed outside\n')
     await until(async () => (await t.text()).includes('Changed outside'), 'automatic reload')
@@ -72,7 +78,10 @@ export default async function () {
     await t.menu('new')
     await until(async () => (await t.active()) === 'Untitled', 'new tab')
     await t.typeAtEnd('never saved')
-    await until(() => readdirSync(join(profile, 'recovery')).length === 2, 'drafts on disk')
+    const drafts = () => readdirSync(join(profile, 'recovery')).filter((n) => n.endsWith('.json'))
+      .map((n) => JSON.parse(readFileSync(join(profile, 'recovery', n), 'utf-8'))).map((d) => `${d.path?.split('/').pop() ?? d.title}: ${d.content}`).sort()
+    await until(() => drafts().includes('Untitled: never saved'), 'draft on disk')
+    equal(drafts(), ['Untitled: never saved', 'locked.md: locked!'], 'unsaved work, and only that, is kept as drafts')
     const gone = new Promise((done) => t.app.process().once('exit', done))
     t.app.process().kill('SIGKILL')
     await gone
@@ -83,13 +92,17 @@ export default async function () {
     equal(await t.text(), 'never saved', 'with their text')
     equal(readFileSync(locked, 'utf-8'), 'locked', 'and the files on disk were not touched')
 
-    // If only the interface crashes, it restarts with the work
+    // If only the interface crashes, it restarts with the work and the other tabs
+    await t.openLater(crlf)
+    await until(async () => (await t.tabs()).length === 3, 'third tab')
+    await t.page.click('.tab:has-text("Untitled")')
     await t.typeAtEnd(' yet')
     await sleep(1500)
     await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer())
     const text = await until(() => t.app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0].webContents.executeJavaScript("[...document.querySelectorAll('.tab')].length === 2 && document.querySelector('.cm-content').textContent")), 'interface restart', 8000)
-    equal(text, 'never saved yet', 'an interface crash loses nothing')
+      BrowserWindow.getAllWindows()[0].webContents.executeJavaScript("[...document.querySelectorAll('.tab')].length === 3 && [...document.querySelectorAll('.tab-name')].map((x) => x.textContent).sort().join()")), 'interface restart', 8000)
+    equal(text, 'Untitled,crlf.md,locked.md', 'an interface crash brings back every tab')
+    ok(drafts().some((d) => d.endsWith('never saved yet')), 'and the unsaved text')
 
     // Discarding removes the drafts
     await t.answer('Discard')

@@ -398,7 +398,9 @@ ipcMain.handle('app:ready', async (event) => {
     if (draft.path) granted.add(draft.path)
   }
   win._ready = true
-  const files = win._pending.splice(0)
+  // After an interface crash, also reopen the files that had no unsaved changes.
+  const recovered = new Set(drafts.map((draft) => draft.path))
+  const files = [...win._paths, ...win._pending.splice(0)].filter((path) => !recovered.has(path))
   return { drafts, files: await Promise.all(files.map(loadFile)) }
 })
 
@@ -501,7 +503,7 @@ if (!app.requestSingleInstanceLock()) {
     const data = app.getPath('userData')
     recent = createRecentFiles(join(data, 'recent-files.json'))
     recovery = createRecovery(join(data, 'recovery'))
-    await recent.load()
+    await Promise.all([recent.load(), recovery.cleanUp()])
     protocol.handle('mdimg', serveImage)
     buildMenu()
     createWindow(filesFromArgs(process.argv))

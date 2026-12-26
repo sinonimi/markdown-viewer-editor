@@ -24,9 +24,10 @@ const { api } = window
 const $ = (id) => document.getElementById(id)
 const toast = createToast($('toasts'))
 
-// ---- Preview: follows the editor with a short delay that grows for heavy documents ----
+// ---- Preview: updates while you type, less often if the document is heavy ----
 let renderTimer = null
 let renderCost = 0
+let renderedId = null
 
 const previewVisible = () => layout.getMode() !== 'focus'
 
@@ -35,15 +36,15 @@ function renderPreview() {
   renderTimer = null
   const doc = documents.active
   if (!doc || !previewVisible()) return
+  const isEdit = renderedId === doc.id // the first drawing says nothing about the cost of edits
+  renderedId = doc.id
   const started = performance.now()
   preview.show(doc.id, doc.path, doc.state.doc.toString())
-  renderCost = performance.now() - started
+  renderCost = isEdit ? performance.now() - started : 0
 }
 
 function schedulePreview() {
-  if (!previewVisible()) return
-  clearTimeout(renderTimer)
-  renderTimer = setTimeout(renderPreview, Math.min(500, Math.max(30, renderCost * 3)))
+  if (previewVisible()) renderTimer ||= setTimeout(renderPreview, Math.min(500, Math.max(30, renderCost * 2)))
 }
 
 // ---- Status bar ----

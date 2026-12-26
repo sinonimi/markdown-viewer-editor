@@ -1,6 +1,6 @@
 {
   "name": "markdown-viewer-editor",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "A modern, distraction-free Markdown editor with live preview.",
   "main": "out/main/index.js",
   "author": "Jacopo Simonini",
@@ -60,5 +60,8 @@
         "text/x-markdown"
       ]
     }
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

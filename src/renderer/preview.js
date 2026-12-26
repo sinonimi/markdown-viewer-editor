@@ -4,7 +4,8 @@ import {
 } from './markdown.js'
 
 const ID_PREFIX = 'user-content-' // keeps ids from documents apart from the app's own
-const SLICE_MS = 10 // rendering time per frame while a large document fills in
+const SLICE_MS = 10 // rendering time per frame while a large document fills in…
+const IDLE_SLICE_MS = 45 // …and when the user is not doing anything
 const COPY_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>'
 
@@ -60,6 +61,11 @@ export function createPreview(container, { onRendered, onToggleTask, onLink, onC
   const views = new Map()
   let view = null
   let frame = 0
+  let loading = false // a library is on its way
+  let lastInput = 0
+  for (const type of ['keydown', 'pointerdown', 'pointermove', 'wheel']) {
+    window.addEventListener(type, () => (lastInput = performance.now()), { capture: true, passive: true })
+  }
 
   function newView(path) {
     return { path, text: null, blocks: [], links: {}, footnotes: new Map(), notesKey: '', notes: null, scrollTop: 0 }
@@ -89,6 +95,7 @@ export function createPreview(container, { onRendered, onToggleTask, onLink, onC
     documentPath = owner.path
     block.pending = false
     block.el.style.minHeight = ''
+    block.plain = needsMath(block.raw) || needsHighlight(block.raw) // drawn without its library
     block.el.replaceChildren(toFragment(renderBlock(block, owner.links)))
   }
 
@@ -169,9 +176,14 @@ export function createPreview(container, { onRendered, onToggleTask, onLink, onC
   function fillSlice() {
     frame = 0
     const owner = view
-    const end = performance.now() + SLICE_MS
+    const now = performance.now()
+    const end = now + (now - lastInput > 400 ? IDLE_SLICE_MS : SLICE_MS)
+    // While a library loads, draw only what is on screen; the rest would be drawn twice.
+    const pane = container.parentElement
+    const limit = loading ? pane.scrollTop + 1.5 * pane.clientHeight : Infinity
     let i = nextPending(owner.blocks)
     while (i >= 0 && i < owner.blocks.length && performance.now() < end) {
+      if (loading && owner.blocks[i].el.offsetTop > limit) return // continues when it has loaded
       if (owner.blocks[i].pending) fill(owner.blocks[i], owner)
       i++
     }
@@ -188,7 +200,7 @@ export function createPreview(container, { onRendered, onToggleTask, onLink, onC
     // A changed link definition can affect any block, so nothing is reused then.
     const reusable = sameLinks(next.links, view.links)
     const same = (a, b) => reusable && a.raw === b.raw && a.type === b.type
-    const adopt = (block, from) => Object.assign(block, { el: from.el, pending: from.pending })
+    const adopt = (block, from) => Object.assign(block, { el: from.el, pending: from.pending, plain: from.plain })
 
     const blocks = next.blocks
     let start = 0
@@ -224,6 +236,8 @@ export function createPreview(container, { onRendered, onToggleTask, onLink, onC
     fragment.append(...added.map((b) => b.el))
     container.insertBefore(fragment, before?.isConnected ? before : null)
 
+    const libraries = loadLibraries(text)
+    loading = Boolean(libraries)
     if (frame) cancelAnimationFrame(frame)
     frame = 0
     if (blocks.some((b) => b.pending)) fillSlice()
@@ -232,10 +246,11 @@ export function createPreview(container, { onRendered, onToggleTask, onLink, onC
       onRendered?.()
     }
 
-    loadLibraries(text)?.then(() => {
+    libraries?.then(() => {
+      loading = false
       for (const v of views.values()) {
-        for (const b of v.blocks) if (b.raw.includes('$') || /`{3}|~{3}/.test(b.raw)) b.pending = true
-        v.notesKey = ''
+        for (const b of v.blocks) if (b.plain) b.pending = true
+        v.notesKey = '' // footnotes can hold formulas too
       }
       if (view && !frame) fillSlice()
     })

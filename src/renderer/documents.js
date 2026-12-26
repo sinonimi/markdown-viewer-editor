@@ -113,7 +113,7 @@ export function createDocuments({ api, editor, sync, preview, toast, onUpdate })
       activate(doc)
       const answer = await api.ask('close-tab', nameOf(doc))
       if (answer === 'Cancel') return
-      if (answer === 'Save' && !(await save(doc))) return
+      if (answer === 'Save' && (!(await save(doc)) || isDirty(doc))) return
     }
     remove(doc)
   }
@@ -192,7 +192,13 @@ export function createDocuments({ api, editor, sync, preview, toast, onUpdate })
     }
     return write(doc, path, { force: true })
   }
-  const save = (doc) => (doc.path ? write(doc, doc.path) : saveAs(doc))
+  /** One save at a time per document: a second Ctrl+S must see the result of the first. */
+  function inTurn(doc, job) {
+    const run = (doc.lastSave || Promise.resolve()).then(job)
+    doc.lastSave = run.catch(() => {})
+    return run
+  }
+  const save = (doc) => inTurn(doc, () => (doc.path ? write(doc, doc.path) : saveAs(doc)))
 
   async function saveAll() {
     for (const doc of docs.filter(isDirty)) {
@@ -254,7 +260,10 @@ export function createDocuments({ api, editor, sync, preview, toast, onUpdate })
     close,
     open,
     save: () => save(active),
-    saveAs: () => saveAs(active),
+    saveAs() {
+      const doc = active
+      return inTurn(doc, () => saveAs(doc))
+    },
     saveAll,
     reload: (options) => reload(active, options),
     changedOnDisk,
